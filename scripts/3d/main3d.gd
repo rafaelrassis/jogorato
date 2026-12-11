@@ -9,13 +9,15 @@ const CLACK := preload("res://audio/clack.wav")
 const AMBIENT := preload("res://audio/ambient.wav")
 const LAYER_PITCH := [1.08, 1.0, 0.92, 0.84]
 const TEST_SECONDS := 60.0
+# 5 níveis de dente. cap = até que profundidade ele cava (0.5 = só as 2 primeiras camadas).
 const TOOTH := [
-	{"radius": 0.34, "power": 0.22},
-	{"radius": 0.41, "power": 0.30},
-	{"radius": 0.49, "power": 0.40},
-	{"radius": 0.58, "power": 0.55},
-	{"radius": 0.70, "power": 0.75},
+	{"name": "Dente de leite", "radius": 0.34, "power": 0.22, "cap": 0.5, "cost": 0},
+	{"name": "Dente de ratinho", "radius": 0.41, "power": 0.30, "cap": 0.75, "cost": 300},
+	{"name": "Dente afiado", "radius": 0.49, "power": 0.40, "cap": 1.0, "cost": 900},
+	{"name": "Dente de aço", "radius": 0.58, "power": 0.55, "cap": 1.0, "cost": 2500},
+	{"name": "Dente de diamante", "radius": 0.70, "power": 0.75, "cap": 1.0, "cost": 6000},
 ]
+const UPGRADE := preload("res://audio/upgrade.wav")
 const GLUP := preload("res://audio/glup.wav")
 const BITES_PER_GLUP := 5
 
@@ -27,6 +29,11 @@ var hud: Label
 var test_label: Label
 var players: Array[AudioStreamPlayer] = []
 var eaten := 0.0
+var cheese := 0.0 # queijo na bolsa, gasta em dente
+var toast: Label
+var toast_t := 0.0
+var flash: ColorRect
+var upgrade_btn: Button
 var tooth := 0
 var elapsed := 0.0
 var shake := 0.0
@@ -88,6 +95,27 @@ func _ready() -> void:
 	ui.add_child(hud)
 	test_label = _label(Vector2(16, 660), 20, Color(1, 0.9, 0.6))
 	ui.add_child(test_label)
+	flash = ColorRect.new()
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.color = Color(1, 0.95, 0.7, 0)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(flash)
+	toast = _label(Vector2(0, 250), 34, Color(1, 0.95, 0.75))
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	toast.offset_top = 200.0
+	toast.offset_bottom = 250.0
+	ui.add_child(toast)
+	upgrade_btn = Button.new()
+	upgrade_btn.add_theme_font_size_override("font_size", 24)
+	upgrade_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	upgrade_btn.offset_left = -330.0
+	upgrade_btn.offset_right = -16.0
+	upgrade_btn.offset_top = 12.0
+	upgrade_btn.offset_bottom = 76.0
+	upgrade_btn.focus_mode = Control.FOCUS_NONE
+	upgrade_btn.pressed.connect(_try_upgrade)
+	ui.add_child(upgrade_btn)
 	var touch := preload("res://scripts/touch.gd").new()
 	touch.rat = rat
 	ui.add_child(touch)
@@ -151,8 +179,8 @@ func _make_world() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_5:
-			tooth = event.physical_keycode - KEY_1
+		if event.physical_keycode == KEY_U:
+			_try_upgrade()
 
 
 func _update_camera(t: float) -> void:
@@ -169,12 +197,24 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	shake = maxf(0.0, shake - delta * 30.0)
 	_update_camera(1.0 - exp(-6.0 * delta))
-	hud.text = "Comido: %.1f g   Dente nv %d   Mordidas %d   %d:%02d" % [
-		eaten, tooth + 1, bites, int(elapsed) / 60, int(elapsed) % 60]
+	hud.text = "Queijo: %d g   %s (nv %d)   Mordidas %d   %d:%02d" % [
+		int(cheese), TOOTH[tooth].name, tooth + 1, bites, int(elapsed) / 60, int(elapsed) % 60]
+	if tooth + 1 < TOOTH.size():
+		var nxt: Dictionary = TOOTH[tooth + 1]
+		upgrade_btn.text = "%s  %d g  [U]" % [nxt.name, nxt.cost]
+		upgrade_btn.disabled = cheese < nxt.cost
+		# pisca quando dá pra comprar
+		upgrade_btn.modulate = Color(1, 1, 0.6) if cheese >= nxt.cost and int(elapsed * 3.0) % 2 == 0 else Color.WHITE
+	else:
+		upgrade_btn.text = "Dente máximo!"
+		upgrade_btn.disabled = true
+	toast_t = maxf(0.0, toast_t - delta)
+	toast.modulate.a = clampf(toast_t * 2.0, 0.0, 1.0)
+	flash.color.a = maxf(0.0, flash.color.a - delta * 2.5)
 	if elapsed >= TEST_SECONDS:
 		test_label.text = "60 s! Ainda quer morder? Anota o que sentiu antes de fechar."
 	else:
-		test_label.text = "W/S anda  A/D gira  ESPAÇO morde  1-5 dente   |   celular: joystick esq., NHAC dir."
+		test_label.text = "W/S anda  A/D gira  ESPAÇO morde  U melhora dente   |   celular: joystick esq., NHAC dir."
 
 
 func _play(stream: AudioStream, pitch: float, vol: float) -> void:
@@ -193,14 +233,18 @@ func _play(stream: AudioStream, pitch: float, vol: float) -> void:
 
 func _on_bit(dir: Vector3) -> void:
 	var t: Dictionary = TOOTH[tooth]
-	var res: Dictionary = moon.bite(dir, t.radius * rat.fat * 0.8, t.power)
-	if res["empty"]:
+	var res: Dictionary = moon.bite(dir, t.radius * rat.fat * 0.8, t.power, t.cap)
+	if res["empty"] or res["hard"]:
 		_play(CLACK, randf_range(0.95, 1.1), -6.0)
+		shake = 1.5
+		if res["hard"] and toast_t <= 0.0:
+			_toast("Duro demais! Precisa de dente melhor", 1.4)
 		return
 	bites += 1
 	var layer: int = res["layer"]
 	_play(NHAC.pick_random(), LAYER_PITCH[layer] * randf_range(0.93, 1.07), 0.0)
 	eaten += res["eaten"]
+	cheese += res["eaten"]
 	rat.grow(res["eaten"])
 	rat.lunge()
 	if bites % BITES_PER_GLUP == 0:
@@ -217,3 +261,24 @@ func _on_bit(dir: Vector3) -> void:
 	crumbs.direction = Vector3.UP
 	crumbs.color = moon.LAYER_COLORS[layer]
 	crumbs.restart()
+
+
+func _toast(msg: String, secs: float) -> void:
+	toast.text = msg
+	toast_t = secs
+
+
+func _try_upgrade() -> void:
+	if tooth + 1 >= TOOTH.size():
+		return
+	var nxt: Dictionary = TOOTH[tooth + 1]
+	if cheese < nxt.cost:
+		_toast("Falta queijo: %d g" % int(nxt.cost - cheese), 1.0)
+		return
+	cheese -= nxt.cost
+	tooth += 1
+	_play(UPGRADE, 1.0, -2.0)
+	flash.color.a = 0.55
+	shake = 6.0
+	rat.lunge()
+	_toast("%s!" % nxt.name, 2.0)

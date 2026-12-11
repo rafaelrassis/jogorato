@@ -25,7 +25,7 @@ func _input(event: InputEvent) -> void:
 				_stick_id = event.index
 				_stick_origin = event.position
 				_stick_pos = event.position
-			elif not left:
+			elif not left and event.position.y > 100.0: # topo direito = botão de dente
 				_bite_ids[event.index] = true
 		else:
 			if event.index == _stick_id:

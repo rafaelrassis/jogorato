@@ -58,9 +58,19 @@ def glup():
     x[b0:b0+L] += np.sin(2*np.pi*(300 + 2500*tt)*tt) * np.exp(-tt/0.02) * 0.5
     return lowpass(x, 0.25)
 
+def upgrade():
+    # arpejo brilhante subindo: dente novo!
+    out = np.zeros(int(SR * 0.7))
+    for i, f in enumerate([523.25, 659.25, 783.99, 1046.5]):
+        n = int(SR * 0.35); t = np.arange(n) / SR
+        tone = (np.sin(2*np.pi*f*t) + 0.3*np.sin(4*np.pi*f*t)) * env(n, 0.005, 0.12)
+        s0 = int(i * 0.08 * SR); out[s0:s0+n] += tone
+    return out
+
 os.makedirs(OUT, exist_ok=True)
 for i in range(4): save(f"nhac_{i+1}.wav", nhac(i + 1))
 save("clack.wav", clack())
 save("glup.wav", glup())
+save("upgrade.wav", upgrade())
 save("ambient.wav", ambient() * 0.5)
 print("ok")

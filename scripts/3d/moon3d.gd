@@ -66,11 +66,15 @@ static func layer_of(depth: float) -> int:
 
 
 ## Morde na direção dir (do centro). Retorna {eaten, layer, empty}.
-func bite(dir: Vector3, bite_radius: float, power: float) -> Dictionary:
+## cap: profundidade máxima que esse dente consegue cavar (camadas mais fundas são mais duras).
+func bite(dir: Vector3, bite_radius: float, power: float, cap := 1.0) -> Dictionary:
 	dir = dir.normalized()
 	var before := depth_at(dir)
-	var res := {"eaten": 0.0, "layer": layer_of(before), "empty": before >= 0.995}
+	var res := {"eaten": 0.0, "layer": layer_of(minf(before, 0.999)), "empty": before >= 0.995, "hard": false}
 	if res["empty"]:
+		return res
+	if before >= cap - 0.02:
+		res["hard"] = true
 		return res
 	var ang_r := bite_radius / radius # raio angular
 	var c := dir_to_px(dir)
@@ -97,7 +101,7 @@ func bite(dir: Vector3, bite_radius: float, power: float) -> Dictionary:
 				continue
 			var k := 1.0 - smoothstep(r_eff * 0.5, r_eff, a)
 			var old := _img.get_pixel(x, y).r
-			var nd := minf(1.0, old + power * k)
+			var nd := minf(cap, old + power * k)
 			if nd > old:
 				# pixels perto do polo valem menos área
 				total += (nd - old) * sin((y + 0.5) / H * PI)
