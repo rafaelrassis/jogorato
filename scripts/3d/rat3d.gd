@@ -18,6 +18,9 @@ var _h := 6.0
 var _squash := 1.0
 var _bite_cd := 0.0
 var _chew := 0.0
+var _lunge := 0.0
+var _cheeks := 0.0
+var _gulp := 0.0
 var _model: Node3D
 var _head: Node3D
 var _tail: Node3D
@@ -123,9 +126,19 @@ func _process(delta: float) -> void:
 
 	_squash = lerpf(_squash, 1.0, 1.0 - exp(-14.0 * delta))
 	_chew = maxf(0.0, _chew - delta * 5.0)
+	_lunge = maxf(0.0, _lunge - delta * 6.0)
+	_cheeks = maxf(0.0, _cheeks - delta * 1.2)
+	_gulp = maxf(0.0, _gulp - delta * 3.0)
 	var t := Time.get_ticks_msec() / 1000.0
-	_model.scale = Vector3(fat * (1.0 + (1.0 - _squash) * 0.3), fat * _squash, fat * (2.0 - _squash))
-	_head.rotation.x = -_chew * 0.5 # cabeça mergulha na mordida
+	var g := 1.0 + sin(_gulp * PI) * 0.12 # inchada do glup
+	_model.scale = Vector3(fat * g * (1.0 + (1.0 - _squash) * 0.3), fat * g * _squash, fat * (2.0 - _squash))
+	# estocada: corpo vai pra frente e pra baixo, cara entra no queijo
+	var l := sin(_lunge * PI)
+	_model.position = Vector3(0, -0.12 * l, -0.22 * l)
+	_head.rotation.x = -_chew * 0.5 - l * 0.6
+	# bochecha cheia mastigando
+	var chew_wobble := 1.0 + _cheeks * (0.18 + 0.06 * sin(t * 28.0))
+	_head.scale = Vector3(chew_wobble, 1.0, 1.0)
 	_tail.rotation.y = sin(t * 4.0) * 0.4
 	_apply_transform()
 
@@ -139,6 +152,16 @@ func _apply_transform() -> void:
 func mouth_dir() -> Vector3:
 	var p := up * _h + fwd * 0.45 * fat
 	return p.normalized()
+
+
+func lunge() -> void:
+	_lunge = 1.0
+	_cheeks = minf(1.0, _cheeks + 0.35)
+
+
+func gulp() -> void:
+	_gulp = 1.0
+	_cheeks = 0.0
 
 
 func grow(grams: float) -> void:

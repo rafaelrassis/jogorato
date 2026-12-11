@@ -49,8 +49,18 @@ def ambient():
     x *= 0.6 + 0.4*np.sin(2*np.pi*t/8)  # respira e fecha o loop em 8 s
     return x
 
+def glup():
+    n = int(SR * 0.32); t = np.arange(n) / SR
+    # bolha descendo a garganta: senoide caindo de tom + bolhinha no fim
+    f = 420 * np.exp(-t * 7) + 90
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * env(n, 0.01, 0.12)
+    b0 = int(0.12 * SR); L = int(0.06 * SR); tt = np.arange(L) / SR
+    x[b0:b0+L] += np.sin(2*np.pi*(300 + 2500*tt)*tt) * np.exp(-tt/0.02) * 0.5
+    return lowpass(x, 0.25)
+
 os.makedirs(OUT, exist_ok=True)
 for i in range(4): save(f"nhac_{i+1}.wav", nhac(i + 1))
 save("clack.wav", clack())
+save("glup.wav", glup())
 save("ambient.wav", ambient() * 0.5)
 print("ok")

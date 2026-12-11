@@ -5,8 +5,8 @@ const W := 2048
 const H := 1024
 const LAYER_EDGES := [0.25, 0.5, 0.75]
 const LAYER_COLORS := [
-	Color(0.98, 0.95, 0.86), Color(0.99, 0.90, 0.66),
-	Color(0.97, 0.80, 0.42), Color(0.92, 0.62, 0.25),
+	Color(0.98, 0.95, 0.86), Color(1.0, 0.84, 0.42),
+	Color(0.98, 0.58, 0.18), Color(0.78, 0.30, 0.12),
 ]
 
 var radius := 6.0

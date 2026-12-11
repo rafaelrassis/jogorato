@@ -10,12 +10,14 @@ const AMBIENT := preload("res://audio/ambient.wav")
 const LAYER_PITCH := [1.08, 1.0, 0.92, 0.84]
 const TEST_SECONDS := 60.0
 const TOOTH := [
-	{"radius": 0.24, "power": 0.22},
-	{"radius": 0.29, "power": 0.30},
-	{"radius": 0.35, "power": 0.40},
-	{"radius": 0.42, "power": 0.55},
-	{"radius": 0.50, "power": 0.75},
+	{"radius": 0.34, "power": 0.22},
+	{"radius": 0.41, "power": 0.30},
+	{"radius": 0.49, "power": 0.40},
+	{"radius": 0.58, "power": 0.55},
+	{"radius": 0.70, "power": 0.75},
 ]
+const GLUP := preload("res://audio/glup.wav")
+const BITES_PER_GLUP := 5
 
 var moon: MeshInstance3D
 var rat: Node3D
@@ -200,6 +202,12 @@ func _on_bit(dir: Vector3) -> void:
 	_play(NHAC.pick_random(), LAYER_PITCH[layer] * randf_range(0.93, 1.07), 0.0)
 	eaten += res["eaten"]
 	rat.grow(res["eaten"])
+	rat.lunge()
+	if bites % BITES_PER_GLUP == 0:
+		# engole: "glup" + rato incha um tiquinho
+		get_tree().create_timer(0.22).timeout.connect(func():
+			_play(GLUP, randf_range(0.92, 1.08) / sqrt(rat.fat), -2.0)
+			rat.gulp())
 	shake = 3.0 + layer * 1.5
 	crumbs.global_position = moon.global_position + dir * moon.surface_r(dir)
 	crumbs.direction = Vector3.ZERO

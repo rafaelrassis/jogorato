@@ -6,9 +6,9 @@ uniform sampler2D bite_map : filter_linear, repeat_enable;
 uniform float radius = 6.0;
 uniform float max_depth = 1.6; // profundidade 1 afunda isso
 uniform vec4 layer0 : source_color = vec4(0.98, 0.95, 0.86, 1.0);
-uniform vec4 layer1 : source_color = vec4(0.99, 0.90, 0.66, 1.0);
-uniform vec4 layer2 : source_color = vec4(0.97, 0.80, 0.42, 1.0);
-uniform vec4 layer3 : source_color = vec4(0.92, 0.62, 0.25, 1.0);
+uniform vec4 layer1 : source_color = vec4(1.0, 0.84, 0.42, 1.0);
+uniform vec4 layer2 : source_color = vec4(0.98, 0.58, 0.18, 1.0);
+uniform vec4 layer3 : source_color = vec4(0.78, 0.30, 0.12, 1.0);
 
 varying vec3 obj_dir;
 
@@ -48,7 +48,7 @@ void fragment() {
 	col = mix(col, layer1, smoothstep(0.20, 0.26, d));
 	col = mix(col, layer2, smoothstep(0.45, 0.51, d));
 	col = mix(col, layer3, smoothstep(0.70, 0.76, d));
-	ALBEDO = col.rgb * 0.68 * (1.0 - d * 0.2);
+	ALBEDO = col.rgb * 0.68;
 	ROUGHNESS = mix(0.55, 0.3, d); // mais fundo = mais cremoso/brilhante
 	SPECULAR = 0.4;
 }
