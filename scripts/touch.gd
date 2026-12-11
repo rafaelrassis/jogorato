@@ -3,7 +3,7 @@ extends Control
 
 const STICK_R := 90.0
 
-var rat: Node2D
+var rat: Node
 var _stick_id := -1
 var _stick_origin := Vector2.ZERO
 var _stick_pos := Vector2.ZERO

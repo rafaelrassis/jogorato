@@ -2,7 +2,11 @@
 
 Jogo cozy/incremental em Godot 4.5. Um rato come a lua, que é de requeijão.
 
-## Protótipo atual: a mordida
+## Protótipo atual: a mordida (3D)
+
+Cena principal: `main3d.tscn`. Lua-planetinha (raio 6), bite_map equiretangular 2048×1024 que afunda os vértices da esfera; normal por pixel vem do gradiente do bite_map. O rato anda em volta da esfera com controle tanque e desce nos buracos que cava. O protótipo 2D (`main.tscn`) fica de referência.
+
+### Protótipo 2D (referência)
 
 - Lua com shader `bite_map` (imagem L8, profundidade por pixel, sem voxel) e 4 camadas de queijo.
 - Rato com controle tanque, engorda conforme come; câmera abre quando ele engorda.
