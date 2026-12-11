@@ -6,6 +6,12 @@ const NHAC := [
 	preload("res://audio/nhac_3.wav"), preload("res://audio/nhac_4.wav"),
 ]
 const CLACK := preload("res://audio/clack.wav")
+const CRUNCH := [preload("res://audio/crunch_1.wav"), preload("res://audio/crunch_2.wav")]
+const CREAM := [preload("res://audio/cream_1.wav"), preload("res://audio/cream_2.wav")]
+const STEPS := [preload("res://audio/step_1.wav"), preload("res://audio/step_2.wav")]
+# camada da mordida -> textura do som: casquinha crocante, depois cada vez mais cremoso
+const LAYER_CRUNCH := [0.0, -8.0, -30.0, -60.0]
+const LAYER_CREAM := [-60.0, -10.0, -4.0, -1.0]
 const AMBIENT := preload("res://audio/ambient.wav")
 const LAYER_PITCH := [1.08, 1.0, 0.92, 0.84]
 const TEST_SECONDS := 60.0
@@ -49,9 +55,13 @@ const SAVE_MAP := "user://moon.b64"
 const MOUSE_FURS := [Color(0.85, 0.82, 0.78), Color(0.45, 0.35, 0.3), Color(0.7, 0.6, 0.5), Color(0.3, 0.3, 0.33)]
 var mice: Array = []
 var mouse_btn: Button
-var mouse_players: Array[AudioStreamPlayer] = []
 var _save_t := 0.0
 var _map_save_t := 0.0
+var news: Control
+var deepest_layer := 0
+var _news_t := 0.0
+var _step_t := 0.0
+var step_player: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -92,7 +102,7 @@ func _ready() -> void:
 	crumbs.mesh = bm
 	add_child(crumbs)
 
-	for i in 4:
+	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
@@ -140,10 +150,11 @@ func _ready() -> void:
 	mouse_btn.focus_mode = Control.FOCUS_NONE
 	mouse_btn.pressed.connect(_try_buy_mouse)
 	ui.add_child(mouse_btn)
-	for i in 2:
-		var mp := AudioStreamPlayer.new()
-		add_child(mp)
-		mouse_players.append(mp)
+	step_player = AudioStreamPlayer.new()
+	step_player.volume_db = -16.0
+	add_child(step_player)
+	news = preload("res://scripts/3d/news.gd").new()
+	ui.add_child(news)
 	_load_game()
 	var touch := preload("res://scripts/touch.gd").new()
 	touch.rat = rat
@@ -253,6 +264,18 @@ func _process(delta: float) -> void:
 	_map_save_t += delta
 	if _save_t >= 3.0:
 		_save_game(_map_save_t >= 12.0)
+	# passinhos: ritmo acompanha a velocidade
+	if rat.speed_now > 0.05:
+		_step_t += delta * (3.0 + rat.speed_now * 6.0)
+		if _step_t >= 1.0:
+			_step_t = 0.0
+			step_player.stream = STEPS.pick_random()
+			step_player.pitch_scale = randf_range(0.9, 1.15) / sqrt(rat.fat)
+			step_player.play()
+	_news_t += delta
+	if _news_t > 0.5:
+		_news_t = 0.0
+		news.check(eaten, tooth, mice.size(), deepest_layer)
 	toast_t = maxf(0.0, toast_t - delta)
 	toast.modulate.a = clampf(toast_t * 2.0, 0.0, 1.0)
 	flash.color.a = maxf(0.0, flash.color.a - delta * 2.5)
@@ -288,7 +311,12 @@ func _on_bit(dir: Vector3) -> void:
 		return
 	bites += 1
 	var layer: int = res["layer"]
+	deepest_layer = maxi(deepest_layer, layer)
 	_play(NHAC.pick_random(), LAYER_PITCH[layer] * randf_range(0.93, 1.07), 0.0)
+	if LAYER_CRUNCH[layer] > -50.0:
+		_play(CRUNCH.pick_random(), randf_range(0.9, 1.2), LAYER_CRUNCH[layer])
+	if LAYER_CREAM[layer] > -50.0:
+		_play(CREAM.pick_random(), randf_range(0.85, 1.1), LAYER_CREAM[layer])
 	eaten += res["eaten"]
 	cheese += res["eaten"]
 	rat.grow(res["eaten"])
@@ -345,6 +373,12 @@ func _spawn_mouse(up_dir: Vector3, fwd_dir: Vector3) -> void:
 	add_child(m)
 	m.place(up_dir, fwd_dir)
 	m.bit.connect(_on_mouse_bit.bind(m))
+	var sp := AudioStreamPlayer3D.new()
+	sp.name = "Voice"
+	sp.unit_size = 2.5
+	sp.max_db = -6.0
+	sp.volume_db = -8.0
+	m.add_child(sp)
 	mice.append(m)
 
 
@@ -371,15 +405,11 @@ func _on_mouse_bit(dir: Vector3, m: Node3D) -> void:
 	m.lunge()
 	cheese += res["eaten"]
 	eaten += res["eaten"]
-	# som baixinho e agudo; mais alto se estiver perto do rato principal
-	var near := clampf(1.0 - m.up.distance_to(rat.up) / 0.8, 0.0, 1.0)
-	for p in mouse_players:
-		if not p.playing:
-			p.stream = NHAC.pick_random()
-			p.pitch_scale = 1.45 * randf_range(0.93, 1.07)
-			p.volume_db = lerpf(-24.0, -10.0, near)
-			p.play()
-			break
+	# som 3D: agudinho, vem do lado onde o ratinho está
+	var sp: AudioStreamPlayer3D = m.get_node("Voice")
+	sp.stream = NHAC.pick_random()
+	sp.pitch_scale = 1.45 * randf_range(0.93, 1.07)
+	sp.play()
 
 
 # ---------- save local ----------
@@ -392,6 +422,8 @@ func _save_game(with_map := true) -> void:
 		"rat": rat.state(),
 		"mice": mice.map(func(m): return m.state()),
 		"saved_at": Time.get_unix_time_from_system(),
+		"deepest_layer": deepest_layer,
+		"news_seen": news.seen.keys(),
 	}
 	_store_write(SAVE_JSON, JSON.stringify(data, "\t"))
 	if with_map and moon.unsaved:
@@ -414,6 +446,9 @@ func _load_game() -> void:
 	eaten = float(data.get("eaten", 0.0))
 	tooth = clampi(int(data.get("tooth", 0)), 0, TOOTH.size() - 1)
 	bites = int(data.get("bites", 0))
+	deepest_layer = int(data.get("deepest_layer", 0))
+	for id in data.get("news_seen", []):
+		news.seen[str(id)] = true
 	var map_b64 := _store_read(SAVE_MAP)
 	if map_b64 != "":
 		moon.load_map_png(Marshalls.base64_to_raw(map_b64))

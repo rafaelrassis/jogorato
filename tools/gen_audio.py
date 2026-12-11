@@ -67,10 +67,46 @@ def upgrade():
         s0 = int(i * 0.08 * SR); out[s0:s0+n] += tone
     return out
 
+def news():
+    # vinheta de telejornal: dois blips + nota longa
+    out = np.zeros(int(SR * 1.2))
+    for st, f, d in [(0.0, 880, 0.09), (0.12, 1174.7, 0.09), (0.26, 1318.5, 0.5)]:
+        n = int(SR * d * 1.6); t = np.arange(n) / SR
+        tone = (np.sin(2*np.pi*f*t) + 0.25*np.sin(2*np.pi*f*2*t) + 0.1*np.sin(2*np.pi*f*3*t)) * env(n, 0.004, d * 0.6)
+        s0 = int(st * SR); out[s0:s0+n] += tone
+    return out
+
+def crunch(seed):
+    # casquinha: estalinhos secos e agudos
+    rng = np.random.default_rng(100 + seed); n = int(SR * 0.16); x = np.zeros(n)
+    for _ in range(9):
+        s0 = rng.integers(0, int(0.1 * SR)); L = int(0.006 * SR); tt = np.arange(L) / SR
+        x[s0:s0+L] += rng.normal(size=L) * np.exp(-tt / 0.0015) * rng.uniform(0.4, 1.0)
+    hp = x - lowpass(x, 0.3)  # tira o grave: fica crocante
+    return hp
+
+def cream(seed):
+    # recheio: squish molhado e grave, com sucção
+    rng = np.random.default_rng(200 + seed); n = int(SR * 0.3); t = np.arange(n) / SR
+    x = lowpass(rng.normal(size=n), 0.03) * env(n, 0.02, 0.09)
+    f = 250 + 300 * np.sin(2*np.pi*6*t)
+    x += np.sin(2*np.pi*np.cumsum(f)/SR) * env(n, 0.03, 0.07) * 0.25
+    return x
+
+def step(seed):
+    # passinho macio no requeijão
+    rng = np.random.default_rng(300 + seed); n = int(SR * 0.07); t = np.arange(n) / SR
+    return lowpass(rng.normal(size=n), 0.12) * env(n, 0.003, 0.015)
+
 os.makedirs(OUT, exist_ok=True)
 for i in range(4): save(f"nhac_{i+1}.wav", nhac(i + 1))
 save("clack.wav", clack())
 save("glup.wav", glup())
 save("upgrade.wav", upgrade())
+save("news.wav", news())
+for i in range(2):
+    save(f"crunch_{i+1}.wav", crunch(i))
+    save(f"cream_{i+1}.wav", cream(i))
+    save(f"step_{i+1}.wav", step(i))
 save("ambient.wav", ambient() * 0.5)
 print("ok")

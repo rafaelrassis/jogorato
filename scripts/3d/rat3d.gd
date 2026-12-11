@@ -15,6 +15,7 @@ var touch_move := Vector2.ZERO
 var touch_bite := false
 # ratinho idle: anda e morde sozinho
 var ai := false
+var speed_now := 0.0 # 0..1, pra som de passinho
 var fur_color := Color(0.55, 0.53, 0.58)
 var _ai_phase := randf() * 100.0
 var _bite_cd_init := false
@@ -123,6 +124,7 @@ func _process(delta: float) -> void:
 	var heavy := 1.0 / (1.0 + (fat - 1.0) * 0.45)
 	if turn != 0.0:
 		fwd = fwd.rotated(up, turn * TURN_SPEED * heavy * delta)
+	speed_now = absf(move) * heavy
 	if move != 0.0:
 		var ang: float = move * BASE_SPEED * heavy * delta / moon.radius
 		var axis := up.cross(fwd).normalized()

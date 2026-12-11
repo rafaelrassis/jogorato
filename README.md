@@ -15,6 +15,10 @@ Cena principal: `main3d.tscn`. Lua-planetinha (raio 6), bite_map equiretangular 
 
 **Progressão:** queijo comido compra dente (U) e ratinhos idle (R), que mordem sozinhos e rendem um pouco com o jogo fechado (0,25 g/s cada, até 2 h). Camadas fundas exigem dente melhor.
 
+**Manchetes da Terra:** faixa "TERRA AGORA" reage ao % da lua comida, dentes, ratinhos e camadas alcançadas (`scripts/3d/news.gd`), com vinheta.
+
+**Som:** nhac + casquinha crocante na superfície, cada vez mais cremoso no fundo; passinhos no ritmo da velocidade; ratinhos com som 3D.
+
 **Save:** automático (JSON a cada 3 s, mapa da lua a cada 12 s e ao sair). PC/Android em `user://`, navegador em localStorage. Shift+Delete apaga o save.
 
 **Controles:** W/S anda, A/D gira, ESPAÇO morde (segurar = mastiga), 1–5 troca nível de dente.
