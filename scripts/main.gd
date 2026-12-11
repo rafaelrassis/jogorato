@@ -13,11 +13,11 @@ const TEST_SECONDS := 60.0
 
 # nível de dente (1..5): raio e força da mordida. Teclas 1-5 pra testar.
 const TOOTH := [
-	{"radius": 26.0, "power": 0.22},
-	{"radius": 32.0, "power": 0.30},
-	{"radius": 38.0, "power": 0.40},
-	{"radius": 46.0, "power": 0.55},
-	{"radius": 56.0, "power": 0.75},
+	{"radius": 34.0, "power": 0.22},
+	{"radius": 42.0, "power": 0.30},
+	{"radius": 50.0, "power": 0.40},
+	{"radius": 60.0, "power": 0.55},
+	{"radius": 72.0, "power": 0.75},
 ]
 
 var moon: Sprite2D
@@ -87,10 +87,14 @@ func _ready() -> void:
 	hud = Label.new()
 	hud.position = Vector2(16, 12)
 	hud.add_theme_font_size_override("font_size", 22)
+	hud.add_theme_constant_override("outline_size", 6)
+	hud.add_theme_color_override("font_outline_color", Color(0.15, 0.1, 0.2))
 	ui.add_child(hud)
 	test_label = Label.new()
 	test_label.position = Vector2(16, 660)
 	test_label.add_theme_font_size_override("font_size", 20)
+	test_label.add_theme_constant_override("outline_size", 6)
+	test_label.add_theme_color_override("font_outline_color", Color(0.15, 0.1, 0.2))
 	test_label.modulate = Color(1, 0.9, 0.6)
 	ui.add_child(test_label)
 	var touch := preload("res://scripts/touch.gd").new()
