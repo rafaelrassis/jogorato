@@ -13,6 +13,11 @@ var fwd := Vector3.FORWARD
 var fat := 1.0
 var touch_move := Vector2.ZERO
 var touch_bite := false
+# ratinho idle: anda e morde sozinho
+var ai := false
+var fur_color := Color(0.55, 0.53, 0.58)
+var _ai_phase := randf() * 100.0
+var _bite_cd_init := false
 
 var _h := 6.0
 var _squash := 1.0
@@ -58,8 +63,8 @@ func _sphere(r: float) -> SphereMesh:
 
 
 func _build_model() -> void:
-	var fur := _mat(Color(0.55, 0.53, 0.58))
-	var fur2 := _mat(Color(0.62, 0.6, 0.65))
+	var fur := _mat(fur_color)
+	var fur2 := _mat(fur_color.lightened(0.12))
 	var pink := _mat(Color(0.95, 0.62, 0.68), 0.5)
 	var black := _mat(Color(0.02, 0.02, 0.02), 0.2)
 	_model = Node3D.new()
@@ -96,13 +101,24 @@ func place(start_up: Vector3, start_fwd: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	var turn := 0.0
-	if Input.is_physical_key_pressed(KEY_A): turn += 1.0
-	if Input.is_physical_key_pressed(KEY_D): turn -= 1.0
 	var move := 0.0
-	if Input.is_physical_key_pressed(KEY_W): move += 1.0
-	if Input.is_physical_key_pressed(KEY_S): move -= 0.6
-	turn = clampf(turn - touch_move.x, -1.0, 1.0)
-	move = clampf(move - touch_move.y, -0.6, 1.0)
+	var want_bite := false
+	if ai:
+		if not _bite_cd_init:
+			_bite_cd_init = true
+			_bite_cd = randf_range(0.3, 1.8)
+		var tt := Time.get_ticks_msec() / 1000.0 + _ai_phase
+		turn = sin(tt * 0.7) * 0.6 + sin(tt * 1.9) * 0.3
+		move = 0.45
+		want_bite = true
+	else:
+		if Input.is_physical_key_pressed(KEY_A): turn += 1.0
+		if Input.is_physical_key_pressed(KEY_D): turn -= 1.0
+		if Input.is_physical_key_pressed(KEY_W): move += 1.0
+		if Input.is_physical_key_pressed(KEY_S): move -= 0.6
+		turn = clampf(turn - touch_move.x, -1.0, 1.0)
+		move = clampf(move - touch_move.y, -0.6, 1.0)
+		want_bite = Input.is_physical_key_pressed(KEY_SPACE) or touch_bite
 
 	var heavy := 1.0 / (1.0 + (fat - 1.0) * 0.45)
 	if turn != 0.0:
@@ -118,8 +134,8 @@ func _process(delta: float) -> void:
 	_h = lerpf(_h, float(moon.surface_r(up)), 1.0 - exp(-12.0 * delta))
 
 	_bite_cd -= delta
-	if (Input.is_physical_key_pressed(KEY_SPACE) or touch_bite) and _bite_cd <= 0.0:
-		_bite_cd = BITE_INTERVAL
+	if want_bite and _bite_cd <= 0.0:
+		_bite_cd = randf_range(1.1, 1.8) if ai else BITE_INTERVAL
 		_squash = 0.7
 		_chew = 1.0
 		bit.emit(mouth_dir())
@@ -162,6 +178,10 @@ func lunge() -> void:
 func gulp() -> void:
 	_gulp = 1.0
 	_cheeks = 0.0
+
+
+func state() -> Dictionary:
+	return {"up": [up.x, up.y, up.z], "fwd": [fwd.x, fwd.y, fwd.z], "fat": fat}
 
 
 func grow(grams: float) -> void:

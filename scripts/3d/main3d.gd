@@ -38,6 +38,20 @@ var tooth := 0
 var elapsed := 0.0
 var shake := 0.0
 var bites := 0
+# ratinhos idle
+const MAX_MICE := 8
+const MOUSE_COST_BASE := 150.0
+const MOUSE_COST_MULT := 1.7
+const OFFLINE_RATE := 0.25 # g/s por ratinho com o jogo fechado (bem menos que jogando)
+const OFFLINE_CAP := 2 * 3600.0
+const SAVE_JSON := "user://save.json"
+const SAVE_MAP := "user://moon.b64"
+const MOUSE_FURS := [Color(0.85, 0.82, 0.78), Color(0.45, 0.35, 0.3), Color(0.7, 0.6, 0.5), Color(0.3, 0.3, 0.33)]
+var mice: Array = []
+var mouse_btn: Button
+var mouse_players: Array[AudioStreamPlayer] = []
+var _save_t := 0.0
+var _map_save_t := 0.0
 
 
 func _ready() -> void:
@@ -116,6 +130,21 @@ func _ready() -> void:
 	upgrade_btn.focus_mode = Control.FOCUS_NONE
 	upgrade_btn.pressed.connect(_try_upgrade)
 	ui.add_child(upgrade_btn)
+	mouse_btn = Button.new()
+	mouse_btn.add_theme_font_size_override("font_size", 24)
+	mouse_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	mouse_btn.offset_left = -330.0
+	mouse_btn.offset_right = -16.0
+	mouse_btn.offset_top = 84.0
+	mouse_btn.offset_bottom = 148.0
+	mouse_btn.focus_mode = Control.FOCUS_NONE
+	mouse_btn.pressed.connect(_try_buy_mouse)
+	ui.add_child(mouse_btn)
+	for i in 2:
+		var mp := AudioStreamPlayer.new()
+		add_child(mp)
+		mouse_players.append(mp)
+	_load_game()
 	var touch := preload("res://scripts/touch.gd").new()
 	touch.rat = rat
 	ui.add_child(touch)
@@ -181,6 +210,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_U:
 			_try_upgrade()
+		elif event.physical_keycode == KEY_R:
+			_try_buy_mouse()
+		elif event.physical_keycode == KEY_DELETE and event.shift_pressed:
+			_reset_game()
 
 
 func _update_camera(t: float) -> void:
@@ -208,13 +241,25 @@ func _process(delta: float) -> void:
 	else:
 		upgrade_btn.text = "Dente máximo!"
 		upgrade_btn.disabled = true
+	if mice.size() < MAX_MICE:
+		var mc := _mouse_cost()
+		mouse_btn.text = "Ratinho %d/%d  %d g  [R]" % [mice.size() + 1, MAX_MICE, int(mc)]
+		mouse_btn.disabled = cheese < mc
+	else:
+		mouse_btn.text = "Ratinhos: %d (máx)" % MAX_MICE
+		mouse_btn.disabled = true
+	# JSON a cada 3 s (barato); PNG da lua só a cada 12 s (mais pesado)
+	_save_t += delta
+	_map_save_t += delta
+	if _save_t >= 3.0:
+		_save_game(_map_save_t >= 12.0)
 	toast_t = maxf(0.0, toast_t - delta)
 	toast.modulate.a = clampf(toast_t * 2.0, 0.0, 1.0)
 	flash.color.a = maxf(0.0, flash.color.a - delta * 2.5)
 	if elapsed >= TEST_SECONDS:
 		test_label.text = "60 s! Ainda quer morder? Anota o que sentiu antes de fechar."
 	else:
-		test_label.text = "W/S anda  A/D gira  ESPAÇO morde  U melhora dente   |   celular: joystick esq., NHAC dir."
+		test_label.text = "W/S anda  A/D gira  ESPAÇO morde  U dente  R ratinho   |   celular: joystick esq., NHAC dir."
 
 
 func _play(stream: AudioStream, pitch: float, vol: float) -> void:
@@ -228,6 +273,7 @@ func _play(stream: AudioStream, pitch: float, vol: float) -> void:
 	players[0].stop()
 	players[0].stream = stream
 	players[0].pitch_scale = pitch
+	players[0].volume_db = vol
 	players[0].play()
 
 
@@ -282,3 +328,141 @@ func _try_upgrade() -> void:
 	shake = 6.0
 	rat.lunge()
 	_toast("%s!" % nxt.name, 2.0)
+
+
+# ---------- ratinhos idle ----------
+
+func _mouse_cost() -> float:
+	return MOUSE_COST_BASE * pow(MOUSE_COST_MULT, mice.size())
+
+
+func _spawn_mouse(up_dir: Vector3, fwd_dir: Vector3) -> void:
+	var m = preload("res://scripts/3d/rat3d.gd").new()
+	m.ai = true
+	m.fat = 0.5
+	m.fur_color = MOUSE_FURS[mice.size() % MOUSE_FURS.size()]
+	m.moon = moon
+	add_child(m)
+	m.place(up_dir, fwd_dir)
+	m.bit.connect(_on_mouse_bit.bind(m))
+	mice.append(m)
+
+
+func _try_buy_mouse() -> void:
+	if mice.size() >= MAX_MICE:
+		return
+	var c := _mouse_cost()
+	if cheese < c:
+		_toast("Falta queijo: %d g" % int(c - cheese), 1.0)
+		return
+	cheese -= c
+	# nasce do lado do rato
+	_spawn_mouse((rat.up + rat.fwd.cross(rat.up) * 0.15).normalized(), rat.fwd)
+	_play(UPGRADE, 1.4, -6.0)
+	_toast("Um ratinho veio ajudar!", 1.6)
+	_save_game()
+
+
+func _on_mouse_bit(dir: Vector3, m: Node3D) -> void:
+	var cap: float = TOOTH[tooth].cap
+	var res: Dictionary = moon.bite(dir, 0.22, 0.25, cap)
+	if res["empty"] or res["hard"]:
+		return
+	m.lunge()
+	cheese += res["eaten"]
+	eaten += res["eaten"]
+	# som baixinho e agudo; mais alto se estiver perto do rato principal
+	var near := clampf(1.0 - m.up.distance_to(rat.up) / 0.8, 0.0, 1.0)
+	for p in mouse_players:
+		if not p.playing:
+			p.stream = NHAC.pick_random()
+			p.pitch_scale = 1.45 * randf_range(0.93, 1.07)
+			p.volume_db = lerpf(-24.0, -10.0, near)
+			p.play()
+			break
+
+
+# ---------- save local ----------
+
+func _save_game(with_map := true) -> void:
+	_save_t = 0.0
+	var data := {
+		"version": 1,
+		"cheese": cheese, "eaten": eaten, "tooth": tooth, "bites": bites,
+		"rat": rat.state(),
+		"mice": mice.map(func(m): return m.state()),
+		"saved_at": Time.get_unix_time_from_system(),
+	}
+	_store_write(SAVE_JSON, JSON.stringify(data, "\t"))
+	if with_map and moon.unsaved:
+		_map_save_t = 0.0
+		_store_write(SAVE_MAP, Marshalls.raw_to_base64(moon.map_png()))
+
+
+func _v3(a) -> Vector3:
+	return Vector3(a[0], a[1], a[2]) if a is Array and a.size() == 3 else Vector3.UP
+
+
+func _load_game() -> void:
+	var txt := _store_read(SAVE_JSON)
+	if txt == "":
+		return
+	var data = JSON.parse_string(txt)
+	if not data is Dictionary:
+		return
+	cheese = float(data.get("cheese", 0.0))
+	eaten = float(data.get("eaten", 0.0))
+	tooth = clampi(int(data.get("tooth", 0)), 0, TOOTH.size() - 1)
+	bites = int(data.get("bites", 0))
+	var map_b64 := _store_read(SAVE_MAP)
+	if map_b64 != "":
+		moon.load_map_png(Marshalls.base64_to_raw(map_b64))
+	var r = data.get("rat", {})
+	if r is Dictionary:
+		rat.fat = float(r.get("fat", 1.0))
+		rat.place(_v3(r.get("up")), _v3(r.get("fwd")))
+	for md in data.get("mice", []):
+		if md is Dictionary and mice.size() < MAX_MICE:
+			_spawn_mouse(_v3(md.get("up")), _v3(md.get("fwd")))
+	# ganho offline dos ratinhos
+	var away := clampf(Time.get_unix_time_from_system() - float(data.get("saved_at", 0.0)), 0.0, OFFLINE_CAP)
+	var gain := away * OFFLINE_RATE * mice.size()
+	if gain >= 1.0:
+		cheese += gain
+		_toast("Seus ratinhos juntaram %d g enquanto você estava fora" % int(gain), 3.5)
+	_update_camera(1.0)
+
+
+func _reset_game() -> void:
+	_store_write(SAVE_JSON, "")
+	_store_write(SAVE_MAP, "")
+	get_tree().reload_current_scene()
+
+
+func _notification(what: int) -> void:
+	# fechar a janela, trocar de app no celular ou de aba no navegador: salva
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT \
+			or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if is_node_ready():
+			_save_game()
+
+
+# No navegador o sistema de arquivos do Godot nem sempre grava no IndexedDB antes de fechar a aba,
+# então lá usamos localStorage (síncrono). PC/Android: arquivo em user://.
+func _store_write(key: String, text: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try{localStorage.setItem(%s,%s)}catch(e){}" % [JSON.stringify("moonch:" + key), JSON.stringify(text)], true)
+		return
+	var f := FileAccess.open(key, FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
+
+
+func _store_read(key: String) -> String:
+	if OS.has_feature("web"):
+		var v = JavaScriptBridge.eval("(function(){try{return localStorage.getItem(%s)||''}catch(e){return ''}})()" % JSON.stringify("moonch:" + key), true)
+		return v if v is String else ""
+	if not FileAccess.file_exists(key):
+		return ""
+	return FileAccess.get_file_as_string(key)

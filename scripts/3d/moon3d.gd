@@ -13,6 +13,8 @@ var radius := 6.0
 var max_depth := 1.6
 var _img: Image
 var _tex: ImageTexture
+var dirty := false # bite_map mudou: sobe pra GPU uma vez por frame
+var unsaved := false
 
 
 func _ready() -> void:
@@ -106,6 +108,30 @@ func bite(dir: Vector3, bite_radius: float, power: float, cap := 1.0) -> Diction
 				# pixels perto do polo valem menos área
 				total += (nd - old) * sin((y + 0.5) / H * PI)
 				_img.set_pixel(x, y, Color(nd, nd, nd))
-	_tex.update(_img)
+	dirty = true
 	res["eaten"] = total * 0.08
 	return res
+
+
+func _process(_delta: float) -> void:
+	if dirty:
+		dirty = false
+		unsaved = true
+		_tex.update(_img)
+
+
+func map_png() -> PackedByteArray:
+	unsaved = false
+	return _img.save_png_to_buffer()
+
+
+func load_map_png(bytes: PackedByteArray) -> bool:
+	var img := Image.new()
+	if bytes.is_empty() or img.load_png_from_buffer(bytes) != OK:
+		return false
+	if img.get_width() != W or img.get_height() != H:
+		return false
+	img.convert(Image.FORMAT_L8)
+	_img = img
+	_tex.update(_img)
+	return true
